@@ -799,6 +799,10 @@ def ensure_pwa_settings(userID):
 def create_item(title, content, contentType, listType, contentURL, createdByUser, dateCreated, edition='all', blurPlaceholder=None, mediaWidth=None, mediaHeight=None):
     session = SessionLocal()
     try:
+        # New entries land at the bottom of the manual order for their list.
+        from sqlalchemy import func
+        max_position = session.query(func.max(Item.position)).filter(Item.listType == listType).scalar()
+        next_position = 0 if max_position is None else max_position + 1
         new_item = Item(
             title=title,
             content=content,
@@ -810,7 +814,8 @@ def create_item(title, content, contentType, listType, contentURL, createdByUser
             edition=edition,
             blurPlaceholder=blurPlaceholder,
             mediaWidth=mediaWidth,
-            mediaHeight=mediaHeight
+            mediaHeight=mediaHeight,
+            position=next_position,
         )
         session.add(new_item)
         session.commit()
@@ -852,11 +857,37 @@ def get_items_by_type(list_type_id, sort_by='desc', edition=None, checked_last=F
         if edition:
             query = query.filter(or_(Item.edition == edition, Item.edition == 'all', Item.edition.is_(None)))
         if checked_last:
-            query = query.order_by(asc(Item.content == '1'), order_func(Item.dateCreated))
+            # Generic checklists: manual position for open items (done items go to the bottom).
+            # NULL positions sort last so freshly-imported items don't jump above ordered ones.
+            query = query.order_by(
+                asc(Item.content == '1'),
+                asc(Item.position.is_(None)),
+                asc(Item.position),
+                order_func(Item.dateCreated),
+            )
         else:
             query = query.order_by(order_func(Item.dateCreated))
         items = query.all()
         return items
+    finally:
+        session.close()
+
+
+def update_item_positions(list_type_id, ordered_ids):
+    """Bulk-assign Item.position from an ordered list of ids. Ids that don't belong to list_type_id are skipped."""
+    session = SessionLocal()
+    try:
+        valid_ids = {
+            row.id for row in
+            session.query(Item.id).filter(Item.listType == list_type_id, Item.id.in_(ordered_ids)).all()
+        }
+        position = 0
+        for item_id in ordered_ids:
+            if item_id not in valid_ids:
+                continue
+            session.query(Item).filter(Item.id == item_id).update({Item.position: position}, synchronize_session=False)
+            position += 1
+        session.commit()
     finally:
         session.close()
 
@@ -1036,6 +1067,30 @@ def ensure_list_type_edition_column():
         columns = [c['name'] for c in inspector.get_columns('listTypes')]
         if 'edition' not in columns:
             session.execute(text("ALTER TABLE listTypes ADD COLUMN edition VARCHAR(50) DEFAULT 'all'"))
+            session.commit()
+    finally:
+        session.close()
+
+
+def ensure_item_position_column():
+    """For existing databases: adds the position column to items if missing and backfills it per listType."""
+    session = SessionLocal()
+    try:
+        from sqlalchemy import inspect, text
+        inspector = inspect(session.bind)
+        columns = [c['name'] for c in inspector.get_columns('items')]
+        if 'position' not in columns:
+            session.execute(text("ALTER TABLE items ADD COLUMN position INTEGER"))
+            session.commit()
+        # Backfill any items without a position (newly-added column, freshly-imported v1 data, etc.).
+        list_type_ids = [row[0] for row in session.query(Item.listType).filter(Item.position.is_(None)).distinct().all()]
+        for lt_id in list_type_ids:
+            items = session.query(Item).filter(
+                Item.listType == lt_id, Item.position.is_(None)
+            ).order_by(desc(Item.dateCreated)).all()
+            for idx, item in enumerate(items):
+                item.position = idx
+        if list_type_ids:
             session.commit()
     finally:
         session.close()

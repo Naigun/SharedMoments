@@ -1,5 +1,14 @@
 <article class="primary-container">
-    <h5>{{ _(mainTitle) }}</h5>
+    <nav class="no-space">
+        <h5 class="max">{{ _(mainTitle) }}</h5>
+        {% if items and has_list_permission('Update', list_type_title) %}
+        <button class="transparent circle" id="btn-toggle-list-edit-mode"
+                title="{{ _('Edit list') }}" aria-label="{{ _('Edit list') }}"
+                onclick="toggleListEditMode()">
+            <i id="icon-toggle-list-edit-mode">edit</i>
+        </button>
+        {% endif %}
+    </nav>
     <br>
     {% if not items %}
         <div class="center-align">
@@ -14,28 +23,40 @@
           {% endif %}
         </div>
         <br>
-      </article>
     {% endif %}
 
-    {% set ns = namespace(done_header_shown=false) %}
-    {% for item, user in items %}
-    {% if item.content == '1' and not ns.done_header_shown %}
-    {% set ns.done_header_shown = true %}
-    <div class="space"></div>
-    <div class="divider"></div>
-    <legend>{{ _('Done') }}</legend>
-    {% endif %}
-    <a class="row wave" onclick="checkCheckbox(this); updateListItem('{{ item.id }}', event.target.querySelector('input[type=checkbox]').checked);"{% if item.content == '1' %} style="opacity: 0.6;"{% endif %}>
-        <span{% if item.content == '1' %} style="text-decoration: line-through;"{% endif %}>{{ item.title }}</span>
-        <div class="max"></div>
-        <label class="checkbox">
-            <input type="checkbox" {% if item.content=='1' %}checked{% endif %}>
-            <span></span>
-        </label>
-    </a>
-    {% if not loop.last %}
-    <hr>
-    {% endif %}
-    {% endfor %}
+    <div id="list-items-sortable">
+        {% set ns = namespace(done_header_shown=false) %}
+        {% for item, user in items %}
+        {% if item.content == '1' and not ns.done_header_shown %}
+        {% set ns.done_header_shown = true %}
+        <div class="list-done-header">
+            <div class="space"></div>
+            <div class="divider"></div>
+            <legend>{{ _('Done') }}</legend>
+        </div>
+        {% endif %}
+        <a class="row wave list-row {% if item.content == '1' %}list-row-done{% endif %}"
+           data-item-id="{{ item.id }}" data-content="{{ item.content }}"
+           {% if item.content == '1' %}style="opacity: 0.6;"{% endif %}
+           onclick="if (window.listEditMode) return; checkCheckbox(this); updateListItem('{{ item.id }}', event.target.querySelector('input[type=checkbox]').checked);">
+            <i class="list-drag-handle" onclick="event.stopPropagation()" aria-hidden="true">drag_indicator</i>
+            <span class="list-item-title"{% if item.content == '1' %} style="text-decoration: line-through;"{% endif %}>{{ item.title }}</span>
+            <input class="list-item-edit-input" type="text" value="{{ item.title }}"
+                   data-item-id="{{ item.id }}" data-original-title="{{ item.title }}"
+                   onclick="event.stopPropagation()"
+                   onkeydown="handleListTitleEditKey(event, this)"
+                   onblur="commitListTitleEdit(this)" hidden>
+            <div class="max"></div>
+            <label class="checkbox">
+                <input type="checkbox" {% if item.content=='1' %}checked{% endif %}>
+                <span></span>
+            </label>
+        </a>
+        {% if not loop.last %}
+        <hr>
+        {% endif %}
+        {% endfor %}
+    </div>
 
 </article>

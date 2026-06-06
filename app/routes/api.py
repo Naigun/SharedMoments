@@ -4,7 +4,7 @@ from app.db_queries import (approve_new_translations_to_all_languages, create_ne
     create_new_translations, get_all_list_types, get_all_relationship_statuses, get_items_by_type,
     create_item, get_supported_languages, get_translation_progress, get_translations_by_language,
     get_user_by_id, get_user_setting, get_setting_by_name, delete_item, get_item_by_id,
-    update_item, get_list_type_by_id, update_list_type, delete_list_type, create_list_type,
+    update_item, update_item_positions, get_list_type_by_id, update_list_type, delete_list_type, create_list_type,
     get_all_settings, update_setting, create_user, get_role_by_name, create_user_role,
     create_user_setting, update_translation, update_user_setting, update_user_profile_picture,
     create_permissions_for_list_type, delete_permissions_for_list_type, rename_list_type_permissions, get_user_by_email, update_user_password,
@@ -991,6 +991,57 @@ def item_by_id(id):
                     'error_message': str(e) if app.debug else None
                 }
             }), 500
+
+
+@api_bp.route('/api/v2/items/reorder', methods=['POST'])
+@jwt_required
+def items_reorder():
+    try:
+        list_type = int(request.form['listType'])
+
+        perm_check = require_list_permission('Update', list_type)
+        if perm_check is not None:
+            return perm_check
+
+        raw_order = request.form.get('order', '')
+        ordered_ids = [int(x) for x in raw_order.split(',') if x.strip()]
+        if not ordered_ids:
+            return jsonify({
+                'status': 'error',
+                'message': _('No order provided'),
+                'data': {'error_code': 400}
+            }), 400
+
+        update_item_positions(list_type, ordered_ids)
+        log('info', f'Items reordered: ListType={list_type}, count={len(ordered_ids)}')
+
+        sm_edition = get_setting_by_name('sm_edition').value
+        list_type_obj = get_list_type_by_id(list_type)
+        list_type_title = list_type_obj.title if list_type_obj else ''
+        items = get_items_by_type(list_type, edition=sm_edition, checked_last=True)
+        rendered_items = render_template(
+            'layouts/list-items.html',
+            items=items,
+            mainTitle=list_type_obj.mainTitle if list_type_obj else '',
+            list_type_title=list_type_title,
+        )
+
+        return jsonify({
+            'status': 'success',
+            'message': _('Order updated'),
+            'data': {'rendered_items': rendered_items}
+        }), 200
+
+    except Exception as e:
+        log('error', f'Error while reordering items: {e}')
+        return jsonify({
+            'status': 'error',
+            'message': _('An error occurred while reordering items.'),
+            'data': {
+                'error_code': 500,
+                'error_message': str(e) if app.debug else None
+            }
+        }), 500
 
 
 @api_bp.route('/api/v2/list_type/<int:id>', methods=['PUT', 'DELETE'])

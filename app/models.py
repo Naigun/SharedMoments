@@ -138,6 +138,7 @@ class Item(Base):
     blurPlaceholder = Column(Text, nullable=True)
     mediaWidth = Column(Integer, nullable=True)
     mediaHeight = Column(Integer, nullable=True)
+    position = Column(Integer, nullable=True, index=True)
 
     creator = relationship('User', back_populates='items')
     list_type = relationship('ListType', back_populates='items')

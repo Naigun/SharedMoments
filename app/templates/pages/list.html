@@ -4,6 +4,34 @@
 <head>
     <title>{{ title.value }}</title>
     {% include 'layouts/head.html' %}
+    <style>
+        .list-drag-handle {
+            display: none;
+            cursor: grab;
+            margin-right: 8px;
+            color: var(--on-surface-variant);
+        }
+        .list-edit-mode .list-drag-handle { display: inline-flex; }
+        .list-edit-mode .list-row-done .list-drag-handle { visibility: hidden; }
+        .list-edit-mode .list-item-title { display: none; }
+        .list-edit-mode .list-item-edit-input {
+            display: block !important;
+            background: transparent;
+            border: none;
+            border-bottom: 1px solid var(--outline);
+            outline: none;
+            font: inherit;
+            color: inherit;
+            padding: 2px 0;
+            min-width: 0;
+            flex: 1;
+        }
+        .list-edit-mode .list-row { cursor: default; }
+        .list-edit-mode .checkbox { pointer-events: none; opacity: 0.5; }
+        .list-edit-mode #div-fab-create-new-list-entry { display: none; }
+        .sortable-ghost { opacity: 0.4; }
+        .sortable-drag { opacity: 0.9; }
+    </style>
 </head>
 
 <body class="{% if darkmode.value == 'TRUE' %}dark{% endif %}">
