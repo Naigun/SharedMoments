@@ -27,10 +27,14 @@
             flex: 1;
         }
         .list-edit-mode .list-row { cursor: default; }
+        /* BeerCSS .wave legt ein ::after-Overlay (Ripple) mit z-index über die ganze Zeile.
+           Im Edit-Modus muss es weg, sonst erreichen Klicks nie das Drag-Handle / Eingabefeld. */
+        .list-edit-mode .list-row::after { content: none !important; }
         .list-edit-mode .checkbox { pointer-events: none; opacity: 0.5; }
         .list-edit-mode #div-fab-create-new-list-entry { display: none; }
+        #list-items-sortable .list-item-wrap:last-child hr { display: none; }
         .sortable-ghost { opacity: 0.4; }
-        .sortable-drag { opacity: 0.9; }
+        .sortable-drag, .sortable-fallback { opacity: 0.9; }
     </style>
 </head>
 

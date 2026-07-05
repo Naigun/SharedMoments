@@ -60,6 +60,10 @@ function revertCheckbox(id, failedValue) {
 
 function toggleListEditMode() {
     window.listEditMode = !window.listEditMode;
+    applyListEditModeUI();
+}
+
+function applyListEditModeUI() {
     const container = document.getElementById('div-render-list-items');
     if (container) container.classList.toggle('list-edit-mode', window.listEditMode);
 
@@ -79,9 +83,12 @@ function initListSortable() {
     destroyListSortable();
     listSortable = new Sortable(container, {
         handle: '.list-drag-handle',
+        draggable: '.list-item-wrap',
         animation: 150,
-        filter: '.list-row-done, .list-done-header, hr',
+        filter: '.list-row-done, .list-done-header',
         preventOnFilter: false,
+        forceFallback: true,
+        fallbackTolerance: 3,
         onEnd: handleListReorderEnd,
     });
 }
@@ -96,9 +103,9 @@ function destroyListSortable() {
 function handleListReorderEnd() {
     const container = document.getElementById('list-items-sortable');
     if (!container) return;
-    const openIds = Array.from(container.querySelectorAll('.list-row[data-content="0"]'))
+    const openIds = Array.from(container.querySelectorAll('.list-item-wrap[data-content="0"]'))
         .map(el => el.dataset.itemId);
-    const doneIds = Array.from(container.querySelectorAll('.list-row[data-content="1"]'))
+    const doneIds = Array.from(container.querySelectorAll('.list-item-wrap[data-content="1"]'))
         .map(el => el.dataset.itemId);
     sendListReorder([...openIds, ...doneIds]);
 }
@@ -121,6 +128,12 @@ function sendListReorder(orderedIds) {
         .then(async (response) => {
             const result = await response.json();
             if (result.status === 'success') {
+                // Mit der Server-Antwort neu rendern, damit Trennlinien und
+                // Erledigt-Bereich wieder konsistent sind; Edit-Modus bleibt aktiv.
+                if (result.data && result.data.rendered_items) {
+                    document.getElementById('div-render-list-items').innerHTML = result.data.rendered_items;
+                    applyListEditModeUI();
+                }
                 showSnackbar('list', true, 'green', result.message, result, false);
             } else {
                 showSnackbar('list', true, 'error', result.message, result, true);
