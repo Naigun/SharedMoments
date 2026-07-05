@@ -1,6 +1,16 @@
 {% if countdowns %}
 <article class="no-padding primary-container">
    <div class="padding">
+      <nav class="no-space">
+         <h6 class="max small" style="margin: 0;">{{ _(countdown_title) }}</h6>
+         {% if has_list_permission('Create', countdown_title) %}
+         <button class="transparent circle small"
+                 title="{{ _('Create countdown') }}" aria-label="{{ _('Create countdown') }}"
+                 onclick="callUi('#dialog-create-countdown')">
+            <i>add</i>
+         </button>
+         {% endif %}
+      </nav>
       {% for countdown, user in countdowns %}
       {% if not loop.first %}
       <div class="divider"></div>
