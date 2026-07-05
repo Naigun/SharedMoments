@@ -36,26 +36,26 @@
             <legend>{{ _('Done') }}</legend>
         </div>
         {% endif %}
-        <a class="row wave list-row {% if item.content == '1' %}list-row-done{% endif %}"
-           data-item-id="{{ item.id }}" data-content="{{ item.content }}"
-           {% if item.content == '1' %}style="opacity: 0.6;"{% endif %}
-           onclick="if (window.listEditMode) return; checkCheckbox(this); updateListItem('{{ item.id }}', event.target.querySelector('input[type=checkbox]').checked);">
-            <i class="list-drag-handle" onclick="event.stopPropagation()" aria-hidden="true">drag_indicator</i>
-            <span class="list-item-title"{% if item.content == '1' %} style="text-decoration: line-through;"{% endif %}>{{ item.title }}</span>
-            <input class="list-item-edit-input" type="text" value="{{ item.title }}"
-                   data-item-id="{{ item.id }}" data-original-title="{{ item.title }}"
-                   onclick="event.stopPropagation()"
-                   onkeydown="handleListTitleEditKey(event, this)"
-                   onblur="commitListTitleEdit(this)" hidden>
-            <div class="max"></div>
-            <label class="checkbox">
-                <input type="checkbox" {% if item.content=='1' %}checked{% endif %}>
-                <span></span>
-            </label>
-        </a>
-        {% if not loop.last %}
-        <hr>
-        {% endif %}
+        <div class="list-item-wrap {% if item.content == '1' %}list-row-done{% endif %}"
+             data-item-id="{{ item.id }}" data-content="{{ item.content }}">
+            <a class="row wave list-row"
+               {% if item.content == '1' %}style="opacity: 0.6;"{% endif %}
+               onclick="if (window.listEditMode) return; checkCheckbox(this); updateListItem('{{ item.id }}', event.target.querySelector('input[type=checkbox]').checked);">
+                <i class="list-drag-handle" aria-hidden="true">drag_indicator</i>
+                <span class="list-item-title"{% if item.content == '1' %} style="text-decoration: line-through;"{% endif %}>{{ item.title }}</span>
+                <input class="list-item-edit-input" type="text" value="{{ item.title }}"
+                       data-item-id="{{ item.id }}" data-original-title="{{ item.title }}"
+                       onclick="event.stopPropagation()"
+                       onkeydown="handleListTitleEditKey(event, this)"
+                       onblur="commitListTitleEdit(this)" hidden>
+                <div class="max"></div>
+                <label class="checkbox">
+                    <input type="checkbox" {% if item.content=='1' %}checked{% endif %}>
+                    <span></span>
+                </label>
+            </a>
+            <hr>
+        </div>
         {% endfor %}
     </div>
 
