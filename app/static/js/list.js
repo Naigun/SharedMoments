@@ -134,7 +134,6 @@ function sendListReorder(orderedIds) {
                     document.getElementById('div-render-list-items').innerHTML = result.data.rendered_items;
                     applyListEditModeUI();
                 }
-                showSnackbar('list', true, 'green', result.message, result, false);
             } else {
                 showSnackbar('list', true, 'error', result.message, result, true);
             }
