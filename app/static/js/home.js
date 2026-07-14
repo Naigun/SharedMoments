@@ -797,27 +797,13 @@ async function generatePreviewForFileInput(event, mode) {
       } else {
          console.error("Error while generating preview for file input");
       }
-      // Auto-select the image
-      selectedImages.push(newIndex);
       await new Promise(r => requestAnimationFrame(r)); // Warte auf nächsten Frame für UI-Update
    }
 
    // Warte bis alle Previews (inkl. async Video-Thumbnails) fertig sind
    await Promise.all(renderPromises);
-   selectedImages.forEach((imgIndex, position) => {
-      const targetContainer = findContainerByIndex(previewGrid, imgIndex);
-      if (targetContainer) {
-         const chip = targetContainer.querySelector('.image-chip');
-         const img = targetContainer.querySelector('.preview-image');
-         if (chip) {
-            chip.textContent = position + 1;
-            chip.style.display = '';
-         }
-         if (img) {
-            img.style.border = '2px solid var(--primary)';
-         }
-      }
-   });
+   rebuildSelectedImagesFromDom(previewGrid);
+   initPreviewSortable(previewGrid);
 
    // Hinweis anzeigen, wenn mehr als 1 Bild
    let hint = previewGrid.querySelector('.reorder-hint');
@@ -825,7 +811,7 @@ async function generatePreviewForFileInput(event, mode) {
       hint = document.createElement('p');
       hint.className = 'reorder-hint small-text';
       hint.style.cssText = 'text-align: center; opacity: 0.7; margin-top: 8px; grid-column: 1 / -1;';
-      hint.innerHTML = '<i style="font-size: 14px; vertical-align: middle;">touch_app</i> ' + _('Click images to change the order');
+      hint.innerHTML = '<i style="font-size: 14px; vertical-align: middle;">drag_indicator</i> ' + _('Drag images to change the order');
       previewGrid.appendChild(hint);
    }
 
@@ -866,6 +852,7 @@ function createPreview(src, index, containerDiv, mode, filename) {
    const container = document.createElement("div");
    container.className = "preview-image-container";
    container.dataset.index = index; // Speichere den Index auch am Container
+   container.dataset.selected = "1"; // Neue Bilder sind automatisch ausgewählt
 
    // Erstelle den Chip mit dem Wert "1", der die Reihenfolge des Bildes darstellt
    const chip = document.createElement("a");
@@ -958,61 +945,34 @@ function findContainerByIndex(previewGrid, imgIndex) {
 }
 
 function toggleSelectAllImages(btn) {
-   const containers = document.querySelectorAll('.preview-image-container');
-   if (selectedImages.length > 0) {
-      // Deselect all
-      containers.forEach(container => {
-         const chip = container.querySelector('.image-chip');
-         const img = container.querySelector('.preview-image');
-         if (chip) { chip.style.display = 'none'; chip.textContent = ''; }
-         if (img) img.style.border = '1px solid var(--outline)';
-      });
-      selectedImages = [];
-      btn.innerHTML = '<i style="font-size: 14px; vertical-align: middle;">select_all</i> ' + _('Select all');
-   } else {
-      // Select all
-      selectedImages = [];
-      containers.forEach(container => {
-         const idx = parseInt(container.dataset.index, 10);
-         selectedImages.push(idx);
-         const chip = container.querySelector('.image-chip');
-         const img = container.querySelector('.preview-image');
-         if (chip) { chip.textContent = selectedImages.length; chip.style.display = ''; }
-         if (img) img.style.border = '2px solid var(--primary)';
-      });
-      btn.innerHTML = '<i style="font-size: 14px; vertical-align: middle;">deselect</i> ' + _('Deselect all');
-   }
+   const toggleDiv = btn.closest('[id^="div-toggle-select-"]');
+   const mode = toggleDiv && toggleDiv.id.endsWith('edit') ? 'edit' : 'create';
+   const previewGrid = document.getElementById(`div-${mode}-home-item-preview-grid`);
+   if (!previewGrid) return;
+
+   const selectAll = selectedImages.length === 0;
+   previewGrid.querySelectorAll('.preview-image-container').forEach(container => {
+      container.dataset.selected = selectAll ? '1' : '0';
+   });
+   rebuildSelectedImagesFromDom(previewGrid);
+
+   btn.innerHTML = selectAll
+      ? '<i style="font-size: 14px; vertical-align: middle;">deselect</i> ' + _('Deselect all')
+      : '<i style="font-size: 14px; vertical-align: middle;">select_all</i> ' + _('Select all');
 }
 
-// Auswahl eines Preview-Bildes handeln
+// Auswahl eines Preview-Bildes handeln (an-/abwählen; Reihenfolge kommt aus der DOM-Reihenfolge)
 function selectImage(event) {
+   if (previewDragActive) return; // Klick direkt nach einem Drag nicht als Auswahl werten
+
    const img = event.target;
-   const index = parseInt(img.dataset.index, 10); // Stelle sicher, dass der Index als Zahl behandelt wird
    const container = img.parentElement;
-   const chip = container.querySelector(".image-chip");
 
    // Finde das übergeordnete Preview-Grid, um nur Container innerhalb desselben Dialogs zu suchen
    const previewGrid = container.closest('[id$="preview-grid"]');
 
-   const existingIndex = selectedImages.indexOf(index);
-   if (existingIndex === -1) {
-      selectedImages.push(index);
-      chip.textContent = selectedImages.length;
-      chip.style.display = "";
-      img.style.border = "2px solid var(--primary)";
-   } else {
-      selectedImages.splice(existingIndex, 1);
-      chip.style.display = "none";
-      img.style.border = "1px solid var(--outline)";
-
-      selectedImages.forEach((imgIndex, newIndex) => {
-         const targetContainer = findContainerByIndex(previewGrid, imgIndex);
-         if (targetContainer) {
-            const currentChip = targetContainer.querySelector(".image-chip");
-            if (currentChip) currentChip.textContent = newIndex + 1;
-         }
-      });
-   }
+   container.dataset.selected = container.dataset.selected === '1' ? '0' : '1';
+   rebuildSelectedImagesFromDom(previewGrid);
 
    // Toggle-Button Text synchronisieren
    const toggleId = previewGrid.id.includes('edit') ? 'div-toggle-select-edit' : 'div-toggle-select-create';
@@ -1022,6 +982,56 @@ function selectImage(event) {
          ? '<i style="font-size: 14px; vertical-align: middle;">deselect</i> ' + _('Deselect all')
          : '<i style="font-size: 14px; vertical-align: middle;">select_all</i> ' + _('Select all');
    }
+}
+
+// Baut selectedImages aus der aktuellen DOM-Reihenfolge der ausgewählten Vorschaubilder auf
+// und nummeriert die Chips entsprechend neu. data-index bleibt an die Datei gebunden.
+function rebuildSelectedImagesFromDom(previewGrid) {
+   if (!previewGrid) return;
+   selectedImages = [];
+   previewGrid.querySelectorAll('.preview-image-container').forEach(container => {
+      const chip = container.querySelector('.image-chip');
+      const img = container.querySelector('.preview-image');
+      if (container.dataset.selected === '1') {
+         selectedImages.push(parseInt(container.dataset.index, 10));
+         if (chip) { chip.textContent = selectedImages.length; chip.style.display = ''; }
+         if (img) img.style.border = '2px solid var(--primary)';
+      } else {
+         if (chip) { chip.style.display = 'none'; chip.textContent = ''; }
+         if (img) img.style.border = '1px solid var(--outline)';
+      }
+   });
+}
+
+// Drag & Drop zum Umsortieren der Vorschaubilder
+let previewSortables = {};
+let previewDragActive = false;
+
+function initPreviewSortable(previewGrid) {
+   if (!previewGrid || typeof Sortable === 'undefined') return;
+   const containerDiv = previewGrid.querySelector('.s12');
+   if (!containerDiv) return;
+
+   if (previewSortables[previewGrid.id]) {
+      try { previewSortables[previewGrid.id].destroy(); } catch (e) {}
+      delete previewSortables[previewGrid.id];
+   }
+   if (containerDiv.querySelectorAll('.preview-image-container').length < 2) return;
+
+   previewSortables[previewGrid.id] = new Sortable(containerDiv, {
+      draggable: '.preview-image-container',
+      animation: 150,
+      delay: 150,
+      delayOnTouchOnly: true, // Touch: Long-Press zum Aufnehmen, damit Scrollen weiter funktioniert
+      fallbackTolerance: 3,
+      forceFallback: true,
+      onStart: () => { previewDragActive = true; },
+      onEnd: () => {
+         // Klick-Event nach dem Ablegen nicht als Bild-Auswahl interpretieren
+         setTimeout(() => { previewDragActive = false; }, 100);
+         rebuildSelectedImagesFromDom(previewGrid);
+      },
+   });
 }
 
 // XHR-Upload mit Progress-Callback

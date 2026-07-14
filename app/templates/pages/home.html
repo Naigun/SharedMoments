@@ -19,6 +19,13 @@
          .preview-image-container {
          position: relative;
          display: inline-block;
+         cursor: grab;
+         }
+         .preview-image-container.sortable-ghost .preview-image {
+         opacity: 0.4;
+         }
+         .preview-image-container.sortable-fallback {
+         opacity: 0.9;
          }
          .image-chip {
          position: absolute;
