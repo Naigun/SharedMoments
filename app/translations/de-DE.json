@@ -1929,6 +1929,14 @@
     },
     {
         "entityID": 0,
+        "fieldName": "Remove image",
+        "helpText": "",
+        "languageCode": "de-DE",
+        "entityType": "static",
+        "translatedText": "Bild entfernen"
+    },
+    {
+        "entityID": 0,
         "fieldName": "Your browser does not support this video format (e.g. HEVC/H.265 codec). You can still upload it, but it will only play on supported devices.",
         "helpText": "",
         "languageCode": "de-DE",
