@@ -716,7 +716,6 @@ function openCreateDialog() {
    document.getElementById("div-create-home-item-date-created").value = "";
    document.getElementById("div-create-home-item-preview-grid").innerHTML = "";
    document.getElementById("file-input-create-home-item").value = "";
-   document.getElementById("div-toggle-select-create").style.display = "none";
    window.uploadedUrls = "";
    callUi('#dialog-create-new-home-item');
 }
@@ -815,13 +814,6 @@ async function generatePreviewForFileInput(event, mode) {
       previewGrid.appendChild(hint);
    }
 
-   // Toggle-Button anzeigen wenn mehr als 1 Bild
-   if (files.length > 1) {
-      const toggleId = mode === "edit" ? 'div-toggle-select-edit' : 'div-toggle-select-create';
-      const toggleDiv = document.getElementById(toggleId);
-      if (toggleDiv) toggleDiv.style.display = '';
-   }
-
    if (mode === "create") {
       document.getElementById('dialog-create-new-home-item').style.overflow = "auto"; // Erlaube das Scrollen im Modal
       document.getElementById('div-overlay-new-home-item').classList.remove('active');
@@ -852,13 +844,21 @@ function createPreview(src, index, containerDiv, mode, filename) {
    const container = document.createElement("div");
    container.className = "preview-image-container";
    container.dataset.index = index; // Speichere den Index auch am Container
-   container.dataset.selected = "1"; // Neue Bilder sind automatisch ausgewählt
 
-   // Erstelle den Chip mit dem Wert "1", der die Reihenfolge des Bildes darstellt
+   // Erstelle den Chip, der die Reihenfolge des Bildes darstellt
    const chip = document.createElement("a");
    chip.className = "chip image-chip no-border secondary small round";
    chip.textContent = "";
    chip.style.display = "none";
+
+   // X-Button zum Entfernen des Bildes aus dem Beitrag
+   const removeBtn = document.createElement("a");
+   removeBtn.className = "chip image-remove-chip no-border small round";
+   removeBtn.innerHTML = '<i style="font-size: 16px;">close</i>';
+   removeBtn.title = _('Remove image');
+   removeBtn.setAttribute('aria-label', _('Remove image'));
+   removeBtn.addEventListener("click", (event) => removePreviewImage(event, removeBtn));
+   container.appendChild(removeBtn);
 
    if (mode === "create") {
       var fileType = filename ? getFileContentType(null, filename) : getFileContentType(src, null);
@@ -875,7 +875,6 @@ function createPreview(src, index, containerDiv, mode, filename) {
        img.className = "preview-image";
        img.src = src;
        img.dataset.index = index;
-       img.addEventListener("click", selectImage);
 
        // Füge das Bild und den Chip dem Container hinzu
        container.appendChild(img);
@@ -903,7 +902,6 @@ function createPreview(src, index, containerDiv, mode, filename) {
                thumbnailImg.src = canvas.toDataURL();
                thumbnailImg.className = 'preview-image';
                thumbnailImg.dataset.index = index;
-               thumbnailImg.addEventListener("click", selectImage);
                container.appendChild(thumbnailImg);
                container.appendChild(chip);
                resolve();
@@ -914,7 +912,6 @@ function createPreview(src, index, containerDiv, mode, filename) {
                img.className = "preview-image";
                img.src = '/api/v2/media/static/filenotsupported.jpg';
                img.dataset.index = index;
-               img.addEventListener("click", selectImage);
 
                const tooltip = document.createElement("div");
                tooltip.className = "tooltip max";
@@ -944,62 +941,27 @@ function findContainerByIndex(previewGrid, imgIndex) {
    return previewGrid.querySelector(`.preview-image-container[data-index="${imgIndex}"]`);
 }
 
-function toggleSelectAllImages(btn) {
-   const toggleDiv = btn.closest('[id^="div-toggle-select-"]');
-   const mode = toggleDiv && toggleDiv.id.endsWith('edit') ? 'edit' : 'create';
-   const previewGrid = document.getElementById(`div-${mode}-home-item-preview-grid`);
-   if (!previewGrid) return;
+// Entfernt ein Vorschaubild aus dem Beitrag (X-Button auf dem Thumbnail)
+function removePreviewImage(event, btn) {
+   event.stopPropagation();
+   if (previewDragActive) return; // Klick direkt nach einem Drag ignorieren
 
-   const selectAll = selectedImages.length === 0;
-   previewGrid.querySelectorAll('.preview-image-container').forEach(container => {
-      container.dataset.selected = selectAll ? '1' : '0';
-   });
-   rebuildSelectedImagesFromDom(previewGrid);
-
-   btn.innerHTML = selectAll
-      ? '<i style="font-size: 14px; vertical-align: middle;">deselect</i> ' + _('Deselect all')
-      : '<i style="font-size: 14px; vertical-align: middle;">select_all</i> ' + _('Select all');
-}
-
-// Auswahl eines Preview-Bildes handeln (an-/abwählen; Reihenfolge kommt aus der DOM-Reihenfolge)
-function selectImage(event) {
-   if (previewDragActive) return; // Klick direkt nach einem Drag nicht als Auswahl werten
-
-   const img = event.target;
-   const container = img.parentElement;
-
-   // Finde das übergeordnete Preview-Grid, um nur Container innerhalb desselben Dialogs zu suchen
+   const container = btn.closest('.preview-image-container');
    const previewGrid = container.closest('[id$="preview-grid"]');
-
-   container.dataset.selected = container.dataset.selected === '1' ? '0' : '1';
+   container.remove();
    rebuildSelectedImagesFromDom(previewGrid);
-
-   // Toggle-Button Text synchronisieren
-   const toggleId = previewGrid.id.includes('edit') ? 'div-toggle-select-edit' : 'div-toggle-select-create';
-   const toggleBtn = document.getElementById(toggleId)?.querySelector('button');
-   if (toggleBtn) {
-      toggleBtn.innerHTML = selectedImages.length > 0
-         ? '<i style="font-size: 14px; vertical-align: middle;">deselect</i> ' + _('Deselect all')
-         : '<i style="font-size: 14px; vertical-align: middle;">select_all</i> ' + _('Select all');
-   }
+   initPreviewSortable(previewGrid); // ggf. deaktivieren, wenn nur noch 1 Bild übrig ist
 }
 
-// Baut selectedImages aus der aktuellen DOM-Reihenfolge der ausgewählten Vorschaubilder auf
-// und nummeriert die Chips entsprechend neu. data-index bleibt an die Datei gebunden.
+// Baut selectedImages aus der aktuellen DOM-Reihenfolge der Vorschaubilder auf
+// und nummeriert die Chips entsprechend. data-index bleibt an die Datei gebunden.
 function rebuildSelectedImagesFromDom(previewGrid) {
    if (!previewGrid) return;
    selectedImages = [];
    previewGrid.querySelectorAll('.preview-image-container').forEach(container => {
+      selectedImages.push(parseInt(container.dataset.index, 10));
       const chip = container.querySelector('.image-chip');
-      const img = container.querySelector('.preview-image');
-      if (container.dataset.selected === '1') {
-         selectedImages.push(parseInt(container.dataset.index, 10));
-         if (chip) { chip.textContent = selectedImages.length; chip.style.display = ''; }
-         if (img) img.style.border = '2px solid var(--primary)';
-      } else {
-         if (chip) { chip.style.display = 'none'; chip.textContent = ''; }
-         if (img) img.style.border = '1px solid var(--outline)';
-      }
+      if (chip) { chip.textContent = selectedImages.length; chip.style.display = ''; }
    });
 }
 
